@@ -203,6 +203,28 @@
   </div>
 </section>
 
+<!-- ── Recommendations from Microservice ───────────────────────────────── -->
+{% if recommendations %}
+<div class="container" style="margin-bottom: 2.5rem;">
+  <div class="section-header fade-up">
+    <h2 class="section-title">Recommended For You</h2>
+    <span style="font-size:0.82rem; color:var(--gold);">via Recommendation Microservice</span>
+  </div>
+  <div class="grid">
+    {% for rec in recommendations %}
+    <div class="card item-card fade-up">
+      <div class="item-card-top">
+        <span class="badge badge-{{ rec.type }}">{{ rec.type | capitalize }}</span>
+        <span class="badge badge-genre">{{ rec.genre }}</span>
+      </div>
+      <h3 class="item-title">{{ rec.title }}</h3>
+      <p class="item-desc">{{ rec.reason }}</p>
+    </div>
+    {% endfor %}
+  </div>
+</div>
+{% endif %}
+
 <!-- ── Browse All ─────────────────────────────────────────────────────── -->
 <div class="container">
   <div class="section-header fade-up" style="animation-delay:0.1s">

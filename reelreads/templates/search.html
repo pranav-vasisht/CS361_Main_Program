@@ -160,6 +160,22 @@
           </select>
         </div>
 
+        <!-- Approach 4: mood matcher via Mood Microservice -->
+        <div class="field-group">
+          <label for="mood"
+                 data-tooltip="Mood Matcher microservice maps your mood to genres">
+            😊 Mood
+          </label>
+          <select id="mood" name="mood" class="search-input">
+            <option value="">Any mood</option>
+            <option value="cozy" {% if mood == 'cozy' %}selected{% endif %}>Cozy</option>
+            <option value="adventurous" {% if mood == 'adventurous' %}selected{% endif %}>Adventurous</option>
+            <option value="thoughtful" {% if mood == 'thoughtful' %}selected{% endif %}>Thoughtful</option>
+            <option value="funny" {% if mood == 'funny' %}selected{% endif %}>Funny</option>
+            <option value="intense" {% if mood == 'intense' %}selected{% endif %}>Intense</option>
+          </select>
+        </div>
+
         <div class="field-group">
           <label>&nbsp;</label>
           <button type="submit" class="btn btn-gold">Search</button>
@@ -167,7 +183,7 @@
       </form>
 
       <!-- IH#5: clear all filters = backtrack to default state -->
-      {% if query or genre or kind %}
+      {% if query or genre or kind or mood %}
       <div class="field-group">
         <label>&nbsp;</label>
         <a href="/search" class="btn-clear"
@@ -176,8 +192,15 @@
       {% endif %}
     </div>
 
+    {% if mood_info %}
+    <p style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--green);">
+      🎯 Mood Matcher: {{ mood_info.message }} — genres: {{ mood_info.genres | join(', ') }}
+      <span style="color:var(--gold);">(via Mood Microservice)</span>
+    </p>
+    {% endif %}
+
     <!-- IH#2: set expectation on how many results they'll see -->
-    {% if query or genre or kind %}
+    {% if query or genre or kind or mood %}
     <p style="margin-top: 0.75rem; font-size: 0.82rem; color: var(--muted);">
       Showing results for
       {% if query %}<strong style="color:var(--cream)">"{{ query }}"</strong>{% endif %}

@@ -154,6 +154,13 @@
         </div>
       </div>
 
+      {% if quote %}
+      <div style="background:rgba(201,168,76,0.08); border-left:3px solid var(--gold); padding:1rem 1.25rem; margin-bottom:1.5rem; border-radius:0 8px 8px 0;">
+        <p style="font-style:italic; font-size:1.05rem; color:var(--cream);">"{{ quote.quote }}"</p>
+        <p style="font-size:0.82rem; color:var(--muted); margin-top:0.4rem;">— {{ quote.source }} <span style="color:var(--gold);">(via Quote Microservice)</span></p>
+      </div>
+      {% endif %}
+
       <!-- IH#3: full description available here — user navigated to get it -->
       <div class="detail-description">
         <p>{{ item.description }}</p>

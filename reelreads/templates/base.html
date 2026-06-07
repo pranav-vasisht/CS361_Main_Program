@@ -222,6 +222,16 @@
        data-tooltip="View and manage your saved recommendations">
       ⭐ <span>Favorites</span>
     </a>
+    {% if user %}
+    <span style="color:var(--muted); font-size:0.85rem;">👤 {{ user }}</span>
+    <a href="/logout" data-tooltip="Sign out of your account">Logout</a>
+    {% else %}
+    <a href="/login"
+       class="{% if request.path == '/login' %}active{% endif %}"
+       data-tooltip="Sign in via the User Auth microservice">
+      🔐 <span>Login</span>
+    </a>
+    {% endif %}
   </div>
 </nav>
 
@@ -231,7 +241,7 @@
 <div id="toast"></div>
 
 <footer>
-  ReelReads — CS 361 Milestone #1 &nbsp;|&nbsp; Test data only, no real accounts required
+  ReelReads — CS 361 Project Showcase &nbsp;|&nbsp; Integrated with 4 microservices
 </footer>
 
 <script>

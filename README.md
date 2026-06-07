@@ -24,21 +24,48 @@ venv\Scripts\activate           # Windows
 pip install -r requirements.txt
 ```
 
-### 4. Run the app
+### 4. Start all services (Main Program + 4 microservices)
+
+Each program runs in its **own process**. Open 5 terminals, or use the helper script:
+
 ```bash
-python app.py
+# Option A: one command (from CS361_Main_Program/)
+chmod +x start_all.sh
+./start_all.sh
+
+# Option B: five separate terminals
+python microservices/user_auth_service.py      # port 5001 — Small Pool (User Auth)
+python microservices/quote_service.py          # port 5002 — Big Pool
+python microservices/recommendation_service.py # port 5003 — Big Pool
+python microservices/mood_service.py           # port 5004 — Big Pool
+cd reelreads && python app.py                  # port 5000 — Main Program
 ```
 
 Then open your browser to: **http://127.0.0.1:5000**
+
+Demo login: **demo** / **demo123**
 
 ---
 
 ## Features
 
 - Browse books and movies on the home page
-- Search by keyword, genre, and/or type (IH#7)
+- Search by keyword, genre, type, and **mood** (IH#7)
 - Save/remove favorites with session-based persistence (IH#5)
-- Detail pages with full descriptions and time estimates (IH#2, IH#3)
+- Detail pages with full descriptions, time estimates, and **quotes** (IH#2, IH#3)
+- **Personalized recommendations** based on favorite genres
+- **User login** via User Auth microservice (Small Pool)
+
+## Microservice Integrations
+
+| Service | Pool | Port | Purpose |
+|---------|------|------|---------|
+| `user_auth_service.py` | Small Pool | 5001 | Login, register, token verify |
+| `quote_service.py` | Big Pool | 5002 | Memorable quotes for titles |
+| `recommendation_service.py` | Big Pool | 5003 | Genre-based recommendations |
+| `mood_service.py` | Big Pool | 5004 | Mood-to-genre matching |
+
+The Main Program communicates via HTTP JSON requests in `reelreads/services_client.py` (urllib) — **no direct imports** between programs.
 
 ---
 

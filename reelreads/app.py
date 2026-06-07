@@ -1,11 +1,14 @@
-from flask import Flask, render_template, request, jsonify, session, redirect, url_for
-import json
-import os
+from flask import Flask, render_template, request, jsonify, session, redirect, url_for, flash
+import urllib.error
+# services_client talks to microservices over HTTP — never imports their code
+from services_client import (
+    auth_login, auth_register, auth_verify,
+    fetch_quote, fetch_recommendations, fetch_mood_genres,
+)
 
 app = Flask(__name__)
 app.secret_key = "reelreads-secret-key-cs361"
 
-# ── Sample data (fake/test data — no real DB needed) ──────────────────────────
 ITEMS = [
     {"id": 1,  "type": "book",  "title": "The Hitchhiker's Guide to the Galaxy", "author": "Douglas Adams",       "genre": "Sci-Fi",    "rating": 4.8, "description": "A comedic sci-fi adventure about the end of Earth and what comes after.", "time_to_finish": "~5 hours"},
     {"id": 2,  "type": "book",  "title": "To Kill a Mockingbird",                "author": "Harper Lee",          "genre": "Drama",     "rating": 4.9, "description": "A powerful story of racial injustice and childhood innocence in the American South.", "time_to_finish": "~7 hours"},
@@ -21,28 +24,70 @@ ITEMS = [
 
 GENRES = sorted(set(i["genre"] for i in ITEMS))
 
+
 def get_favorites():
     return session.get("favorites", [])
+
 
 def get_item_by_id(item_id):
     return next((i for i in ITEMS if i["id"] == item_id), None)
 
 
-# ── Routes ─────────────────────────────────────────────────────────────────────
+def get_logged_in_user():
+    token = session.get("auth_token")
+    if not token:
+        return None
+    try:
+        result = auth_verify(token)  # HTTP request to User Auth microservice
+        return result.get("username") if result.get("valid") else None
+    except (urllib.error.URLError, TimeoutError):
+        return None
+
+
+def favorite_genres():
+    fav_ids = get_favorites()
+    genres = []
+    for i in fav_ids:
+        item = get_item_by_id(i)
+        if item:
+            genres.append(item["genre"])
+    return list(dict.fromkeys(genres))  # unique genres from saved favorites
+
+
+@app.context_processor
+def inject_user():
+    return {"user": get_logged_in_user()}
+
 
 @app.route("/")
 def index():
-    """Home page — IH#1: explains what the app does and why."""
     favorites = get_favorites()
-    return render_template("index.html", items=ITEMS, genres=GENRES, favorites=favorites)
+    recommendations = []
+    try:
+        genres = favorite_genres() or ["Sci-Fi", "Fantasy"]
+        data = fetch_recommendations(genres, count=3)  # HTTP request to Recommendation microservice
+        recommendations = data.get("recommendations", [])
+    except (urllib.error.URLError, TimeoutError):
+        pass  # service offline — page still loads without recommendations
+    return render_template("index.html", items=ITEMS, genres=GENRES,
+                           favorites=favorites, recommendations=recommendations)
 
 
 @app.route("/search")
 def search():
-    """Search page — IH#7: multiple search approaches (keyword + genre + type filter)."""
-    query   = request.args.get("q", "").strip().lower()
-    genre   = request.args.get("genre", "").strip()
-    kind    = request.args.get("type", "").strip()   # "book" | "movie" | ""
+    query = request.args.get("q", "").strip().lower()
+    genre = request.args.get("genre", "").strip()
+    kind = request.args.get("type", "").strip()
+    mood = request.args.get("mood", "").strip()
+    mood_info = None
+
+    if mood:
+        try:
+            mood_info = fetch_mood_genres(mood)  # HTTP request to Mood Matcher microservice
+            if not genre and mood_info.get("genres"):
+                genre = mood_info["genres"][0]  # auto-apply first suggested genre
+        except (urllib.error.URLError, TimeoutError):
+            pass
 
     results = ITEMS
     if query:
@@ -54,30 +99,75 @@ def search():
 
     favorites = get_favorites()
     return render_template("search.html", results=results, genres=GENRES,
-                           query=query, genre=genre, kind=kind, favorites=favorites)
+                           query=query, genre=genre, kind=kind,
+                           mood=mood, mood_info=mood_info, favorites=favorites)
 
 
 @app.route("/item/<int:item_id>")
 def item_detail(item_id):
-    """Detail page — IH#3: users can choose to read more about an item."""
     item = get_item_by_id(item_id)
     if not item:
         return redirect(url_for("index"))
     favorites = get_favorites()
-    return render_template("detail.html", item=item, favorites=favorites)
+    quote_data = None
+    try:
+        quote_data = fetch_quote(item["title"], item["type"])  # HTTP request to Quote microservice
+    except (urllib.error.URLError, TimeoutError):
+        pass  # service offline — detail page still loads without quote
+    return render_template("detail.html", item=item, favorites=favorites, quote=quote_data)
 
 
 @app.route("/favorites")
 def favorites():
-    """Favorites page — IH#5: users can manage/undo their saved items."""
     fav_ids = get_favorites()
     fav_items = [get_item_by_id(i) for i in fav_ids if get_item_by_id(i)]
     return render_template("favorites.html", favorites=fav_items)
 
 
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        try:
+            data = auth_login(username, password)  # HTTP request to User Auth microservice
+            session["auth_token"] = data["token"]  # store token returned in JSON response
+            session["username"] = data["username"]
+            return redirect(url_for("index"))
+        except urllib.error.HTTPError:
+            flash("Invalid username or password.", "error")
+        except (urllib.error.URLError, TimeoutError):
+            flash("Auth service unavailable. Start user_auth_service.py first.", "error")
+    return render_template("login.html")
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    if request.method == "POST":
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        try:
+            data = auth_register(username, password)  # HTTP request to User Auth microservice
+            session["auth_token"] = data["token"]
+            session["username"] = data["username"]
+            return redirect(url_for("index"))
+        except urllib.error.HTTPError as e:
+            err = e.read().decode() if e.fp else ""
+            flash("Registration failed. Username may already exist.", "error")
+        except (urllib.error.URLError, TimeoutError):
+            flash("Auth service unavailable. Start user_auth_service.py first.", "error")
+    return render_template("register.html")
+
+
+@app.route("/logout")
+def logout():
+    session.pop("auth_token", None)
+    session.pop("username", None)
+    return redirect(url_for("index"))
+
+
 @app.route("/favorite/toggle/<int:item_id>", methods=["POST"])
 def toggle_favorite(item_id):
-    """Toggle favorite — IH#5/8: reversible action, confirmation handled in JS."""
     favs = get_favorites()
     if item_id in favs:
         favs.remove(item_id)
@@ -91,7 +181,6 @@ def toggle_favorite(item_id):
 
 @app.route("/favorite/remove/<int:item_id>", methods=["POST"])
 def remove_favorite(item_id):
-    """Remove from favorites — IH#8: only called after JS confirmation prompt."""
     favs = get_favorites()
     if item_id in favs:
         favs.remove(item_id)
@@ -101,10 +190,9 @@ def remove_favorite(item_id):
 
 @app.route("/clear_favorites", methods=["POST"])
 def clear_favorites():
-    """Clear all favorites — IH#8: only called after JS confirmation."""
     session["favorites"] = []
     return redirect(url_for("favorites"))
 
 
 if __name__ == "__main__":
-    app.run(debug=True)
+    app.run(debug=True, port=5000)  # Main Program — separate process from all microservices
